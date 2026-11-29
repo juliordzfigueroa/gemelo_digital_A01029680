@@ -7,7 +7,8 @@ viewer shows when it opens, and the answer to a question such as "¿qué
 significa que un salón esté estimado?".
 
 The welcome is fixed text: it appears as the page opens and cannot wait for
-the model. A question is answered the way data questions are. The code
+the model. The loop mode of the viewer has its own, which says that "now" is
+the time on its clock. A question is answered the way data questions are. The code
 picks the facts (the definitions and, if the question names a space, what
 that space gets); Llama writes two or three sentences from them; the code
 checks that every number in those sentences is in the facts and adds a line
@@ -21,7 +22,7 @@ Author:
     Julio César Rodríguez Figueroa (A01029680)
 
 Last modified:
-    2026-11-27 - Llama writes the answer from the facts; the GRU explained.
+    2026-11-28 - The welcome of the loop mode.
 
 Reference:
     Sections 4.3.4 and 4.4 of the research document.
@@ -160,18 +161,37 @@ SYSTEM_PROMPT = (
     "mediría el sensor según su error típico."
 )
 
+# The paragraph of the welcome that says what the labels mean.
+WELCOME_LABELS = (
+    "Abajo de cada respuesta te digo de dónde salen los números. Medido es lo "
+    "que leyó un sensor; hay en {rooms}. Simulado es un salón con sensor en un "
+    "momento que no midió, y estimado, un salón sin sensor: esos dos los "
+    "calcula el generador físico, con un error típico de {error}."
+)
+
+WELCOME_ASK = "Si algo no queda claro, pregúntame, por ejemplo, «¿qué significa estimado?»."
+
 WELCOME = (
     "¡Hola! Soy el asistente del gemelo digital de Aulas 3. Pregúntame cómo "
     "están el CO₂, la temperatura, la humedad, la luz o el movimiento de un "
     "salón, de un piso o de todo el edificio, cómo estuvieron algún día del "
     "semestre o qué se espera en las próximas dos horas.\n\n"
-    "Abajo de cada respuesta te digo de dónde salen los números. Medido es lo "
-    "que leyó un sensor; hay en {rooms}. Simulado es un salón con sensor en un "
-    "momento que no midió, y estimado, un salón sin sensor: esos dos los "
-    "calcula el generador físico, con un error típico de {error}.\n\n"
-    "Si algo no queda claro, pregúntame, por ejemplo, «¿qué significa "
-    "estimado?»."
+    + WELCOME_LABELS + "\n\n" + WELCOME_ASK
 )
+
+# The loop mode replays what was measured; its clock is the "now" of every
+# question. {gap} is one of the two sentences below, or nothing.
+WELCOME_REPLAY = (
+    "¡Hola! Estás en el modo bucle. El reloj de arriba repite lo que midieron "
+    "los sensores {measured_span}: cada segundo avanza cinco minutos, y al "
+    "llegar al final vuelve a la fecha en que lo empezaste. Cuando me preguntes por "
+    "«ahora», «hoy» o «el martes», cuento desde la hora del reloj.{gap}\n\n"
+    "Si lo pausas en un momento medido, pregúntame cómo va a estar un salón "
+    "con sensor en las próximas dos horas: eso lo pronostica el GRU. Después "
+    "dale continuar y compara con lo que midió el sensor."
+)
+GAP_SIMULATED = " {span} los sensores no midieron; esas horas salen simuladas."
+GAP_EMPTY = " {span} los sensores no midieron, así que en esas horas no hay valores."
 
 # Without the generator there is nothing simulated or estimated to explain.
 WELCOME_MEASURED_ONLY = (
@@ -198,6 +218,29 @@ def welcome(facts: dict) -> str:
     if not facts["generated"]:
         return WELCOME_MEASURED_ONLY.format(**facts)
     return WELCOME.format(**facts)
+
+
+def welcome_replay(facts: dict, gap_span: str) -> str:
+    """Write the first message of the chat in the loop mode of the viewer.
+
+    Args:
+        facts: From api.origins.facts().
+        gap_span: The days of the longest gap in the measurements ("del 2 al
+            5 de octubre"), from api.replay.spoken_gap(); "" without one.
+
+    Returns:
+        The message for the user: what the clock does, that "now" is its
+        time, how to try the GRU against what was measured, and, with the
+        generator, what the labels mean.
+    """
+    gap = ""
+    if gap_span:
+        sentence = GAP_SIMULATED if facts["generated"] else GAP_EMPTY
+        gap = sentence.format(span=gap_span.capitalize())
+    text = WELCOME_REPLAY.format(gap=gap, **facts)
+    if facts["generated"]:
+        text += "\n\n" + WELCOME_LABELS.format(**facts) + "\n\n" + WELCOME_ASK
+    return text
 
 
 def explain(terms: list[str], facts: dict, status: str | None = None, **space: str) -> str:

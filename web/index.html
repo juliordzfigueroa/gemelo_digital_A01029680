@@ -33,15 +33,60 @@
 
 	<div id="resizer" title="Arrastra para cambiar el ancho del panel; doble clic para volver al original"></div>
 
+	<!-- The first screen: how to use the twin. The floors load behind it. The
+	     clock (replay.js) is only downloaded if the loop mode is chosen. -->
+	<div id="start">
+		<div class="card">
+			<h1>Gemelo Digital Aulas 3</h1>
+			<p>¿Cómo quieres usar el gemelo?</p>
+			<button type="button" data-mode="replay">
+				<strong>Bucle</strong>
+				<span>Reproduce lo que midieron los sensores desde la fecha que
+				elijas: cada segundo avanza cinco minutos, hasta que lo pauses. El
+				chat cuenta desde la hora del reloj.</span>
+			</button>
+			<button type="button" data-mode="free">
+				<strong>Consulta libre</strong>
+				<span>Sin reloj: pregunta por cualquier salón, piso o fecha del
+				semestre. «Ahora» es la última lectura de los sensores.</span>
+			</button>
+		</div>
+	</div>
+
 	<aside id="panel">
 		<header>
 			<h1>Gemelo Digital Aulas 3</h1>
 			<p id="status">Cargando…</p>
+			<p id="mode-line" hidden>
+				Modo: <span id="mode-name"></span> ·
+				<button type="button" class="link" id="change-mode">cambiar</button>
+			</p>
 		</header>
 
 		<section>
 			<h2>Pisos</h2>
 			<div id="floors"></div>
+		</section>
+
+		<!-- Loop mode only. replay.js fills it and moves it. -->
+		<section id="clock" hidden>
+			<h2>Reloj</h2>
+			<p id="clock-time">—</p>
+			<div class="row">
+				<button type="button" id="clock-play">▶ Iniciar</button>
+				<button type="button" id="clock-restart">Reiniciar</button>
+			</div>
+			<label>Empezar en <input type="datetime-local" id="clock-start" step="300"></label>
+			<label>Salones de <select id="clock-floor"></select></label>
+			<div id="clock-table">
+				<table id="clock-rooms">
+					<thead>
+						<tr><th>Salón</th><th>CO₂</th><th>°C</th><th>HR %</th><th>Luz %</th><th></th></tr>
+					</thead>
+					<tbody></tbody>
+				</table>
+			</div>
+			<p class="hint" id="clock-note"></p>
 		</section>
 
 		<section id="chat">

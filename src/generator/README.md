@@ -81,6 +81,12 @@ mismo umbral de 10%, la estimación más cautelosa.
   espacios, entre ellos todo el piso 4: la oficina de mentores tiene solo 2
   lecturas.
 
+Ojo con 8 de los 28: los salones 3101 a 3106, 3108 y 3109 no vienen en la
+exportación del horario, así que su ocupación es cero todo el semestre. Se
+generan, pero como salones vacíos: entre semana de 9 a 17 h su CO₂ promedia
+~730 ppm, contra ~1,400 en los pisos 2 y 3. Salen "estimados" aunque lo que
+muestran es un salón sin clases.
+
 El 3304 tiene sensor, pero su sensor de gas está muerto y sus demás
 variables tienen menos de un día de lecturas, así que se genera completo con
 los parámetros de su tipo.
@@ -177,7 +183,9 @@ Lo que dicen:
 ## Para la versión 4 del documento
 
 - La ecuación del CO₂ con parámetros efectivos λ y g, en lugar de Q/V y G/V,
-  y quitar "cualquier espacio del que se conozca su volumen".
+  y quitar "cualquier espacio del que se conozca su volumen". Esto deja de
+  hacer falta si se miden los volúmenes (idea 3 de abajo): entonces el código
+  vuelve a lo que dice el documento.
 - ε como proceso AR(1), con la deriva del sensor MOX como su causa principal.
 - La humedad comparte la λ del CO₂.
 - Los resultados de la validación dejando un salón fuera, y que la luz se
@@ -190,8 +198,63 @@ Lo que dicen:
   luz natural que solo contarlas. Un sensor en un salón interior más
   permitiría validar el grupo interior.
 - Las ventanas del 3108, el 3109 y las oficinas, sin anotar todavía.
-- Recalibrar con las exportaciones nuevas. Con más semanas se afinan los
-  cambios de estado de la luz y se puede calibrar la oficina de mentores, que
-  daría el tipo "oficina".
+- **Una exportación nueva de los sensores.** La de octubre termina el 11 y
+  casi no trae nada de tres sensores:
+  - los sensores 1 y 2 (oficina de mentores, 402): el 1 no aparece y el 2
+    tiene 2 lecturas de 5 minutos, del 2 de octubre;
+  - el sensor 8: aparece 18 minutos el 7 de octubre. `config/sensors.csv` lo
+    tiene "sin lugar", pero el documento (3.2) dice que hay un sensor en la
+    oficina de la directora de programa de IDS: falta confirmar si es el 8 y
+    en qué espacio está.
+
+  Con la exportación se recalibra todo: con más semanas se afinan los cambios
+  de estado de la luz, y si esos sensores midieron, la oficina abierta (y
+  quizá la oficina) se vuelve un tipo medido (idea 1).
+- El horario de los salones 3101 a 3106, 3108 y 3109, o confirmar que no
+  tienen clases.
 - Una media de ε por hora del día para el CO₂, si la mediana generada
   importa.
+
+## Para cubrir más espacios (ideas, sin decidir)
+
+Hoy se generan 28 de los 59 espacios. El documento ya dice qué necesita el
+modelo físico para cualquier otro (4.4.1): "su volumen, su horario de uso y
+su clima exterior". El clima ya está; faltan la ocupación de los espacios que
+no vienen en el horario y los volúmenes. Ideas posibles, en este orden:
+
+1. **Datos nuevos, sin suponer nada.** Si los sensores 1 y 2 midieron después
+   del 11 de octubre, la oficina abierta pasa a ser un tipo medido con los
+   mismos tres casos de hoy: el 402 "simulado" con sus propios parámetros, y
+   el 401, el 403 y el 404 "estimados" desde él. Si el sensor 8 está en una
+   oficina del piso 1, pasa lo mismo con las oficinas de ese piso (113 a 121).
+2. **Ocupación sin horario.** Una regla nueva en `occupancy.py`: puestos ×
+   probabilidad de que haya alguien a esa hora entre semana. Con sensor, la
+   probabilidad sale de la luz y el movimiento de la misma oficina, como ya se
+   hace para descartar los bloques del horario que no ocurrieron. Sin sensor,
+   de un perfil publicado de ocupación de oficinas, por ejemplo el de los
+   edificios de referencia del DOE (Deru et al., 2011). Pide anotar en
+   `spaces.json` los puestos o sillas de cada espacio.
+3. **Volúmenes.** Medir largo, ancho y alto en el visor (`?medir`) de los
+   espacios nuevos y de los cuatro salones con sensor. El CO₂ pasaría de un g
+   efectivo a G/V, con la G de Persily y de Jonge (2017) corregida por la
+   presión, como dice la 4.4.2. Lo que hoy absorbe g (cuántos inscritos
+   asisten y cómo responde el sensor MOX) se mediría como un factor en los
+   cuatro salones y se pasaría a los demás. Sin esto, un espacio chico sale
+   mal: en una sala uno a uno, una persona sube el CO₂ mucho más rápido que
+   en un salón. Hay que revisar que la validación de los salones no empeore.
+4. **Una etiqueta nueva, "supuesto",** para los tipos que nunca se midieron.
+   "Estimado" promete un error típico medido dejando un salón fuera (CO₂ ±193
+   ppm); en una sala de juntas no hay con qué medirlo, y el chat, el glosario
+   y el visor lo tendrían que decir.
+
+Alcance recomendado: el piso 4 completo (oficinas abiertas, salas de juntas y
+salas uno a uno) y las oficinas del piso 1: 20 espacios más, 48 de 59. Fuera
+se quedarían los estudios de grabación y de TV, el aula magna, Tec med, el
+3307 y el área abierta 3112: su uso y su ventilación son otros, el 3307 tiene
+33 PCs calentando, y el área abierta no es una zona bien mezclada. Los ocho
+salones del piso 1 sin horario dejarían de generarse hasta tener su horario.
+
+Lo que pediría a quien conoce el edificio: la exportación nueva; dónde está
+el sensor 8; puestos, ventanas y horario aproximado de cada espacio que
+entre; y sus medidas en Potree. La ocupación de oficinas y la etiqueta
+"supuesto" serían nuevas para el documento: un párrafo en la 4.4.2 de la v4.

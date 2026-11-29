@@ -25,7 +25,8 @@ Author:
     Julio César Rodríguez Figueroa (A01029680)
 
 Last modified:
-    2026-11-26 - Initial implementation; replaces the 24-hour estimates.
+    2026-11-28 - The rows kept apart per space, so the replay clock can ask
+    for every space each second.
 
 Reference:
     Sections 4.3.4 and 4.4 of the research document.
@@ -48,6 +49,7 @@ VALIDATION_FILE = cfg.MODELS / "generator_validation.json"
 # Filled once by the API at startup.
 STATE: dict[str, Any] = {
     "generated": None,  # the generated rows, with their origin
+    "by_space": {},  # space id -> its generated rows, sorted by time
     "calibration": None,  # models/generator_params.json
     "error": None,  # variable -> typical error of a generated value
 }
@@ -70,6 +72,12 @@ def load() -> str | None:
     except FileNotFoundError as e:
         return str(e)
     STATE["generated"] = pd.read_parquet(cfg.GENERATED_DATA)
+    # Split once here: filtering the 677,000 rows on every question, and for
+    # every space each second of the replay, was the slow part.
+    by_space = {}
+    for space_id, rows in STATE["generated"].groupby(cfg.SPACE_COLUMN):
+        by_space[int(space_id)] = rows.sort_values(cfg.TIME_COLUMN).reset_index(drop=True)
+    STATE["by_space"] = by_space
     if VALIDATION_FILE.exists():
         validation = json.loads(VALIDATION_FILE.read_text(encoding="utf-8"))
         STATE["error"] = _mean_error(validation, "dejando fuera")
@@ -87,11 +95,7 @@ def _mean_error(validation: dict, case: str) -> dict:
 
 def generated_rows(space_id: int) -> pd.DataFrame:
     """Every generated row of one space, sorted by time; empty if none."""
-    generated = STATE["generated"]
-    if generated is None:
-        return pd.DataFrame()
-    own = generated[generated[cfg.SPACE_COLUMN] == space_id]
-    return own.sort_values(cfg.TIME_COLUMN).reset_index(drop=True)
+    return STATE["by_space"].get(space_id, pd.DataFrame())
 
 
 def covered() -> tuple[pd.Timestamp, pd.Timestamp] | None:

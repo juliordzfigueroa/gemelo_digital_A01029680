@@ -13,8 +13,9 @@ else.
 Where each step lives: llm/classifier.py reads the question, api/retrieval.py
 fetches the data, llm/context.py and llm/floor_prompt.py write the prompt,
 llm/llm_client.py talks to Ollama, and llm/replies.py and llm/glossary.py
-hold every sentence the code writes on its own. This file only routes between
-them and serves the viewer.
+hold every sentence the code writes on its own; api/replay.py serves the
+clock of the viewer's loop mode. This file only routes between them and
+serves the viewer.
 
 Usage, from the src/ directory:
     uvicorn api.api:app --port 8000
@@ -23,8 +24,8 @@ Author:
     Julio César Rodríguez Figueroa (A01029680)
 
 Last modified:
-    2026-11-27 - The welcome of the chat, and answers to what the labels
-    "medido", "simulado" and "estimado" mean, written by Llama and checked.
+    2026-11-28 - The loop mode of the viewer: a question can bring the time
+    of its clock as "now", and /replay serves the building at any moment.
 
 Reference:
     Sections 4.3.1 to 4.3.4 of the research document.
@@ -43,7 +44,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from api import floors, origins
+from api import floors, origins, replay
 from api import retrieval as ret
 from api import sources as src
 from common import config as cfg
@@ -61,6 +62,9 @@ class Question(BaseModel):
     """Body of a /chat or /context request."""
 
     question: str = Field(min_length=1, max_length=500)
+    # The time on the clock of the loop mode, which is the "now" of the
+    # question; without it, now is the latest measured reading.
+    at: datetime | None = None
 
 
 class Answer(BaseModel):
@@ -142,24 +146,44 @@ if cfg.VIEWER_DIR.is_dir():
 # --------------------------------------------------------------------------
 # Routing
 # --------------------------------------------------------------------------
-def _moment(intent: classifier.Intent) -> tuple[pd.Timestamp, pd.Timestamp, bool]:
+def _now(question: Question) -> pd.Timestamp:
+    """The "now" of a question: the clock of the loop mode, or the latest reading.
+
+    Args:
+        question: The request body.
+
+    Returns:
+        The time the viewer sent, or the latest measured reading when it
+        sent none.
+    """
+    if question.at is None:
+        return ret.latest_time()
+    return _naive(question.at)
+
+
+def _naive(at: datetime) -> pd.Timestamp:
+    """A time from the viewer, without its time zone: the data has none."""
+    stamp = pd.Timestamp(at)
+    return stamp.tz_localize(None) if stamp.tzinfo else stamp
+
+
+def _moment(intent: classifier.Intent, now: pd.Timestamp) -> tuple[pd.Timestamp, pd.Timestamp, bool]:
     """The moment a question is about, and the start of its history period.
 
-    Without a date, a weekday or a time it is the latest measured reading, as
-    always. The day comes from a date ("3 de noviembre"), a day counted from
-    the present ("ayer") or a weekday ("el martes"); the time from the hour
-    or the part of the day. A day without a time is noon for the present
-    state and the whole day for a history question; today without a time is
-    simply now.
+    Without a date, a weekday or a time it is now. The day comes from a date
+    ("3 de noviembre"), a day counted from now ("ayer") or a weekday ("el
+    martes"); the time from the hour or the part of the day. A day without a
+    time is noon for the present state and the whole day for a history
+    question; today without a time is simply now.
 
     Args:
         intent: The classified question.
+        now: From _now(): the latest reading, or the clock of the loop mode.
 
     Returns:
         A tuple of (moment, start of the history period, whether the
         question named the moment).
     """
-    now = ret.latest_time()
     day = _named_day(intent, now.date())
     if day is None and intent.at_time is None:
         return now, now - pd.Timedelta(hours=ret.HISTORY_HOURS), False
@@ -187,7 +211,7 @@ def _named_day(intent: classifier.Intent, today) -> "datetime.date | None":
 
     Args:
         intent: The classified question.
-        today: The day of the latest measured reading.
+        today: The day of now, from _now().
 
     Returns:
         The day, or None when the question names none.
@@ -210,7 +234,7 @@ def _named_day(intent: classifier.Intent, today) -> "datetime.date | None":
     return today - pd.Timedelta(days=back).to_pytimedelta()
 
 
-def _resolve(question: str) -> tuple[classifier.Intent, pd.Timestamp, pd.Timestamp, bool]:
+def _resolve(question: str, now: pd.Timestamp) -> tuple[classifier.Intent, pd.Timestamp, pd.Timestamp, bool]:
     """Classify a question and settle what moment it is about.
 
     A question naming a moment is answered as the state at that moment, even
@@ -220,13 +244,14 @@ def _resolve(question: str) -> tuple[classifier.Intent, pd.Timestamp, pd.Timesta
 
     Args:
         question: The question as typed.
+        now: From _now().
 
     Returns:
         A tuple of (intent, moment, start of the history period, whether the
         question named the moment).
     """
     intent = classifier.classify(question)
-    at, since, named = _moment(intent)
+    at, since, named = _moment(intent, now)
     if named and intent.kind == "forecast":
         intent = replace(intent, kind="current")
     return intent, at, since, named
@@ -439,14 +464,46 @@ def get_registry() -> dict:
 
 
 @app.get("/welcome")
-def welcome() -> dict:
+def welcome(mode: str | None = None) -> dict:
     """Return the first message of the chat, which the viewer shows when it opens.
+
+    Args:
+        mode: "replay" for the loop mode of the viewer; otherwise the
+            welcome of the free questions.
 
     Returns:
         {"response": what the assistant answers and what the labels under an
         answer mean, with the rooms and dates of the data loaded}.
     """
+    if mode == "replay":
+        return {"response": glossary.welcome_replay(origins.facts(), replay.spoken_gap())}
     return {"response": glossary.welcome(origins.facts())}
+
+
+@app.get("/replay/range")
+def replay_range() -> dict:
+    """Return the moments the clock of the loop mode goes through.
+
+    Returns:
+        The first and last measured interval, where the clock starts unless
+        the user picks another moment, the longest gap and the minutes per
+        step (api/replay.py).
+    """
+    return replay.measured_range()
+
+
+@app.get("/replay/state")
+def replay_state(at: datetime) -> dict:
+    """Return how every space was at one moment of the replay.
+
+    Args:
+        at: The time on the clock, as "2026-10-05T15:35:00".
+
+    Returns:
+        The moment and, per space with a value then, its readings and their
+        origin (api/replay.py).
+    """
+    return replay.building_state(_naive(at))
 
 
 @app.post("/context")
@@ -463,7 +520,8 @@ def context_for(question: Question) -> dict:
     Returns:
         The classified intent, the retrieved data and both prompts.
     """
-    intent, at, since, named = _resolve(question.question)
+    now = _now(question)
+    intent, at, since, named = _resolve(question.question, now)
     space, floor, data = _target_and_data(intent, at, since)
     system, user = None, None
     if data.get("explain"):
@@ -482,6 +540,7 @@ def context_for(question: Question) -> dict:
             "terms": intent.terms,
             "horizon_min": intent.horizon_min,
             "moment": str(at) if named else None,
+            "now": str(now),
         },
         "data": data,
         "system_prompt": system,
@@ -500,7 +559,7 @@ def chat(question: Question) -> Answer:
         The generated sentence plus the routing decisions that produced it, so
         the viewer can show what the answer was based on.
     """
-    intent, at, since, named = _resolve(question.question)
+    intent, at, since, named = _resolve(question.question, _now(question))
     space, floor, data = _target_and_data(intent, at, since)
     if data.get("explain"):
         return Answer(response=_explained(data), intent_type=intent.kind)

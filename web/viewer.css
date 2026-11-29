@@ -107,5 +107,49 @@ button[type=submit] { background: var(--accent); color: #fff; border-color: var(
 #survey .dims input { width: 90px; margin-left: 4px; }
 #marker-value { font-size: 12px; font-variant-numeric: tabular-nums; }
 
+/* The first screen: the two modes, over the scene while the floors load. */
+#start {
+	position: fixed;
+	inset: 0;
+	z-index: 20;
+	display: grid;
+	place-items: center;
+	background: rgb(0 0 0 / .55);
+}
+#start[hidden] { display: none; }
+#start .card {
+	width: min(520px, calc(100vw - 32px));
+	box-sizing: border-box;
+	padding: 24px;
+	border-radius: 12px;
+	background: var(--bg);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+#start .card p { margin: 0; }
+#start button { text-align: left; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+#start button strong { font-size: 16px; }
+#start button span { color: var(--muted); }
+#start button:hover { border-color: var(--accent); }
+
+#mode-line { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+button.link { border: none; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: 12px; }
+
+/* The clock of the loop mode and the spaces at its time. */
+#clock-time { font-size: 20px; font-variant-numeric: tabular-nums; margin: 0 0 8px; }
+#clock .row { display: flex; gap: 6px; margin-bottom: 8px; }
+#clock label { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+#clock select { width: auto; }
+#clock-table { max-height: 230px; overflow-y: auto; }
+#clock-rooms { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+#clock-rooms th { color: var(--muted); font-weight: 600; text-align: right; padding: 2px 4px; position: sticky; top: 0; background: var(--bg); }
+#clock-rooms td { text-align: right; padding: 2px 4px; border-top: 1px solid var(--line); }
+#clock-rooms th:first-child, #clock-rooms td:first-child { text-align: left; }
+#clock-rooms .origin { font-size: 11px; }
+.origin.medido { color: var(--accent); }
+.origin.simulado { color: var(--warn); }
+.origin.estimado { color: var(--muted); }
+
 /* Potree's own annotation label, highlighted for the selected space. */
 .annotation.selected .annotation-titlebar { background: var(--accent); }

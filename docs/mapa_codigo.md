@@ -3,7 +3,7 @@
 Guía para leer el repositorio por partes. Cada sección explica primero las
 ideas que hacen falta, luego el orden de lectura de los archivos y al final
 unas preguntas para comprobar que se entendió. Los números de línea son del
-26 de noviembre de 2026; si el código cambia, se pueden mover un poco.
+28 de noviembre de 2026; si el código cambia, se pueden mover un poco.
 
 | Parte | Carpetas | Estado de esta guía |
 |---|---|---|
@@ -59,13 +59,29 @@ confirmar que está permitido.
 coordenadas en planta. `transform.py` gira y mueve cada piso para que
 queden uno sobre otro, con los valores guardados en `spaces.json`.
 
+**Los dos modos.** La primera pantalla del visor elige cómo usarlo. En la
+consulta libre está solo el chat, y "ahora" es la última lectura. El modo
+bucle agrega un reloj que reproduce lo medido, como un video del pasado, y
+cada pregunta va con la hora del reloj como "ahora". El archivo del reloj
+(`replay.js`) solo se descarga si se elige el bucle, y cambiar de modo no
+vuelve a cargar las nubes.
+
+**El reloj es un ciclo de juego.** Es el mismo patrón de `updateCanvas` en tu
+juego: `requestAnimationFrame` llama a una función en cada cuadro con el
+tiempo desde el cuadro anterior (el `deltaTime`); cuando se junta un segundo,
+el reloj avanza 5 minutos (tu `game.update`) y pide a la API cómo estaba el
+edificio a esa hora para llenar la tabla (tu `game.draw`). Pausar es dejar de
+pedir cuadros, como tu `pauseActive`. El reloj vive en el navegador: la API no
+guarda estado, así que dos personas pueden usar modos distintos a la vez.
+
 ### Cómo viaja todo
 
 ```
 Leica ──► LAS por piso ──► transform.py ──► LAS alineado ──► convert.py ──► octree en D:\escaneos
                            (gira y mueve)                    (PotreeConverter)
 
-Navegador ── index.html + viewer.js ◄── API :8000 (sirve la página y /spaces)
+Navegador ── index.html + viewer.js ◄── API :8000 (sirve la página, /spaces y /chat)
+     │         └ replay.js, solo en el modo bucle ◄── /replay/state cada segundo
      └── pide cubos con Range ──────► server.py :8100 (lee D:\escaneos)
 ```
 
@@ -105,40 +121,69 @@ Navegador ── index.html + viewer.js ◄── API :8000 (sirve la página y 
      `send_file`, que igual entiende rangos.
 
 6. **[src/api/api.py](../src/api/api.py), solo las partes del visor.**
-   - Línea 139: `app.mount("/viewer", ...)` sirve la carpeta `web/` como
+   - Línea 143: `app.mount("/viewer", ...)` sirve la carpeta `web/` como
      página.
-   - `root` (línea 333): abrir `localhost:8000` manda al visor.
-   - `get_spaces` (línea 339): la ruta `/spaces`, que le da al visor la dirección
+   - `root` (línea 414): abrir `localhost:8000` manda al visor.
+   - `get_spaces` (línea 420): la ruta `/spaces`, que le da al visor la dirección
      del servidor de escaneos, la lista de pisos y los salones con su última
      lectura.
+   - `replay_range` y `replay_state` (líneas 484 y 496): las rutas del modo
+     bucle. Los datos los arma [src/api/replay.py](../src/api/replay.py):
+     `measured_range` (línea 50) dice de dónde a dónde va el reloj y dónde
+     empieza (el tramo más largo sin huecos); `building_state` (línea 90),
+     cómo estaba cada espacio a una hora, con las mismas funciones que usa el
+     chat.
 
 7. **[web/index.html](../web/index.html).** La página. Las líneas 16 a 27
    cargan la librería Potree y lo que necesita; la línea 30 es el área donde
    se dibuja la nube; la 34 es el borde que se arrastra para cambiar el
-   ancho del panel, y desde la 36 viene el panel de la derecha (pisos, chat y
-   el panel oculto de medir salones). Al final carga `viewer.js`.
+   ancho del panel; la 38, la pantalla inicial con los dos modos, y desde la
+   56 viene el panel de la derecha (pisos, el reloj del modo bucle en la 72,
+   chat y el panel oculto de medir salones). Al final carga `viewer.js`.
 
 8. **[web/viewer.js](../web/viewer.js).** El cliente, como tu cliente WebGL:
-   - Arriba (líneas 11 a 55): constantes, entre ellas `SURVEY_MODE`, que
-     solo vale verdadero si la dirección termina en `?medir`, y `state`.
-   - `main` (línea 73): muestra la bienvenida, pide `/spaces`, carga los
-     pisos y dibuja marcadores.
-   - `loadFloors` (línea 97): para cada piso revisa que exista su
+   - Arriba (líneas 15 a 63): constantes, entre ellas `SURVEY_MODE`, que
+     solo vale verdadero si la dirección termina en `?medir`, y `state`, que
+     guarda el modo elegido y el reloj.
+   - `main` (línea 82): pide `/spaces`, carga los pisos y dibuja marcadores.
+   - `setupStart` y `chooseMode` (líneas 107 y 119): la pantalla inicial.
+     `chooseMode` importa `replay.js` la primera vez que se elige el bucle
+     (`import("./replay.js")`) y pone la bienvenida del modo.
+   - `loadFloors` (línea 140): para cada piso revisa que exista su
      `metadata.json`, lo carga con `Potree.loadPointCloud`, lo agrega a la
      escena y crea su casilla para mostrarlo u ocultarlo.
-   - `showOnlyFloor` / `showAllFloors` (líneas 139 y 148): lo que pasa cuando
+   - `showOnlyFloor` / `showAllFloors` (líneas 182 y 191): lo que pasa cuando
      el chat responde sobre un piso o sobre el edificio.
-   - `drawMarkers` (línea 175): pone una etiqueta por salón con marcador
+   - `drawMarkers` (línea 218): pone una etiqueta por salón con marcador
      (hoy ninguno tiene).
-   - El bloque de la línea 218: el chat. Manda la pregunta a `/chat`, muestra
-     la respuesta y la línea de abajo ("lectura actual • piso 2").
-     `showWelcome` (línea 268) pone la bienvenida de `/welcome` al abrir.
-   - `setupSurvey` (línea 321): el panel de medir salones; solo corre con
+   - El bloque de la línea 261: el chat. Manda la pregunta a `/chat` (en el
+     modo bucle, con la hora del reloj en `at`), muestra la respuesta y la
+     línea de abajo ("lectura actual • piso 2"). `showWelcome` (línea 315)
+     pone la bienvenida del modo.
+   - `setupSurvey` (línea 368): el panel de medir salones; solo corre con
      `?medir`.
-   - `setupResizer` (línea 392): arrastrar el borde izquierdo del panel
+   - `setupResizer` (línea 439): arrastrar el borde izquierdo del panel
      cambia su ancho (entre 280 px y el 60% de la ventana; doble clic lo
      regresa a 360). El ancho se guarda en el navegador. Potree mide su área
      en cada cuadro, así que la nube se acomoda sola.
+
+9. **[web/replay.js](../web/replay.js).** El reloj del modo bucle, una clase
+   como las de tu juego:
+   - `ReplayClock` (línea 24): el constructor lista lo que guarda, con un
+     comentario por atributo (la hora del reloj, dónde empezó, si está en
+     pausa…).
+   - `open` (línea 41): la primera vez pide `/replay/range` y prepara los
+     botones.
+   - `play` y `pause` (líneas 92 y 100): el botón ▶/⏸.
+   - `updateFrame` (línea 106): tu `updateCanvas`. Calcula el `deltaTime` y
+     se vuelve a pedir con `requestAnimationFrame` mientras no esté en pausa.
+   - `update` (línea 117): junta el tiempo; cada segundo llama a `step`
+     (línea 126), que avanza 5 minutos y, al pasar el final de lo medido,
+     regresa al inicio y lo avisa en el chat.
+   - `draw` y `drawTable` (líneas 135 y 152): piden `/replay/state` y llenan
+     la tabla del piso elegido.
+   - `parse` (línea 194): las horas se leen como UTC, para que la zona
+     horaria del navegador no entre en las cuentas.
 
 ### Preguntas para comprobar
 
@@ -149,6 +194,8 @@ Navegador ── index.html + viewer.js ◄── API :8000 (sirve la página y 
 4. Si mañana la API se mueve a otra computadora, ¿qué variable de entorno
    cambias para que el visor siga encontrando las nubes, y en qué máquina?
 5. ¿Dónde está guardado cuánto se gira el piso 1, y quién usa ese valor?
+6. En el modo bucle, ¿quién guarda la hora del reloj, el navegador o la API?
+   ¿Qué pasa si dos personas usan el visor a la vez?
 
 Respuestas: 1) `web/viewer.js`, en `loadFloors` (el mensaje "Ningún piso
 disponible…"). 2) Porque un piso pesa hasta 41 GB y no cabe en memoria.
@@ -156,6 +203,8 @@ disponible…"). 2) Porque un piso pesa hasta 41 GB y no cabe en memoria.
 y nunca terminaría de cargar. 4) `SCANS_URL`, en la máquina de la API; y en
 la de escaneos, agregar la dirección del visor a `VIEWER_ORIGINS`. 5) En
 `config/spaces.json`, `floors[1].transform`; lo usa `src/scans/transform.py`.
+6) El navegador (`ReplayClock.time` en `web/replay.js`). La API no guarda
+estado: cada pregunta lleva su hora en `at`, así que cada quien tiene su reloj.
 
 ---
 
@@ -442,7 +491,8 @@ cada salón la escribe el código y se pega después.
 
 **El estado.** Al arrancar, la API carga una vez el GRU y los datos en
 `retrieval.STATE`. Es lo mismo que la variable global `model` de tus
-servidores Flask.
+servidores Flask. Lo que no guarda es la hora del reloj del modo bucle: esa
+la manda el visor con cada pregunta.
 
 ### Cómo viaja una pregunta
 
@@ -462,18 +512,21 @@ servidores Flask.
 
 1. **[src/api/api.py](../src/api/api.py).** Es como tu servidor Flask: la
    aplicación y sus rutas.
-   - `Question` y `Answer` (líneas 60 y 66): lo que manda y recibe el visor.
-   - `_moment` (línea 145): el momento de la pregunta: la última lectura, o
-     la fecha y hora que nombra. `_named_day` (línea 181) decide qué martes
-     es "el martes", según el tiempo del verbo.
-   - `_target_and_data` (línea 235): el ruteo. Lee los `if` en orden: qué
+   - `Question` y `Answer` (líneas 61 y 70): lo que manda y recibe el visor.
+   - `_now` (línea 149): el "ahora": la hora del reloj del modo bucle si el
+     visor la mandó (`at`), si no la última lectura.
+   - `_moment` (línea 170): el momento de la pregunta: ahora, o la fecha y
+     hora que nombra, contada desde ahora. `_named_day` (línea 205) decide
+     qué martes es "el martes", según el tiempo del verbo.
+   - `_target_and_data` (línea 260): el ruteo. Lee los `if` en orden: qué
      significa una etiqueta, salón, número desconocido, piso, edificio,
      charla, y al final "¿de qué salón?".
-   - `_glossary_data` y `_explained` (líneas 295 y 324): una pregunta sobre
+   - `_glossary_data` y `_explained` (líneas 320 y 349): una pregunta sobre
      una etiqueta. El primero junta los hechos y el prompt; el segundo le
      pide la redacción a Llama y la revisa.
-   - `welcome` (línea 442): la ruta `/welcome`, el primer mensaje del chat.
-   - `chat` (línea 493): la cadena completa de una pregunta.
+   - `welcome` (línea 467): la ruta `/welcome`, el primer mensaje del chat;
+     con `?mode=replay`, el del modo bucle.
+   - `chat` (línea 552): la cadena completa de una pregunta.
 
 2. **[src/llm/classifier.py](../src/llm/classifier.py)** y
    **[src/llm/vocabulary.py](../src/llm/vocabulary.py).**
@@ -491,12 +544,13 @@ servidores Flask.
 
 3. **[src/api/retrieval.py](../src/api/retrieval.py).** De dónde salen los
    números.
-   - `STATE` (línea 55) y `space_rows` (línea 67): la única función que
+   - `STATE` (línea 56) y `space_rows` (línea 68): la única función que
      cambia cuando llegue la base de datos del Tec (`TODO E5`).
-   - `rows_between` (línea 96): las filas de un periodo, del sensor si midió
+   - `rows_between` (línea 97): las filas de un periodo, del sensor si midió
      algo ahí, si no del generador; nunca mezcladas.
    - `current_data`, `history_data`, `anomaly_data` y `forecast_data`
-     (líneas 167, 192, 236 y 297): un salón en un momento.
+     (líneas 168, 193, 237 y 298): un salón en un momento. El GRU solo
+     pronostica si su hora de lecturas termina en ese momento.
    - [src/api/floors.py](../src/api/floors.py): `floor_data` (línea 35), un
      piso o el edificio; `_floor_summary` (línea 196) calcula el promedio y
      los extremos.
@@ -519,11 +573,12 @@ servidores Flask.
    de las versiones con un hash de la pregunta, así que la misma pregunta
    recibe siempre la misma frase.
    - [src/llm/glossary.py](../src/llm/glossary.py): qué quieren decir
-     "medido", "simulado" y "estimado". `WELCOME` (línea 163) es la
-     bienvenida; `DEFINITIONS` (línea 37) y `SPACE_STATUS` (línea 93) son los
-     hechos de "¿qué significa estimado?" y "¿por qué el 3201 sale
-     estimado?"; `SYSTEM_PROMPT` (línea 134), las reglas y los ejemplos para
-     Llama, y `grounded` (línea 239), la revisión de lo que escribió. Los
+     "medido", "simulado" y "estimado". `WELCOME` (línea 174) es la
+     bienvenida y `WELCOME_REPLAY` (línea 184), la del modo bucle;
+     `DEFINITIONS` (línea 38) y `SPACE_STATUS` (línea 94) son los hechos de
+     "¿qué significa estimado?" y "¿por qué el 3201 sale estimado?";
+     `SYSTEM_PROMPT` (línea 135), las reglas y los ejemplos para Llama, y
+     `grounded` (línea 282), la revisión de lo que escribió. Los
      datos que citan los hechos (salones con sensor, fechas, error típico)
      los junta [src/api/origins.py](../src/api/origins.py): `facts` (línea
      28) y `space_status` (línea 54).
@@ -632,7 +687,7 @@ clima (Open-Meteo) ──────────────┘                
    **[validate.py](../src/generator/validate.py).** Generar fechas y validar.
 8. **[src/api/sources.py](../src/api/sources.py).** Donde el generador se
    conecta con el chat: carga el semestre generado y dice, con
-   `provenance` (línea 105), de qué salones sale un valor generado y su error
+   `provenance` (línea 109), de qué salones sale un valor generado y su error
    típico. `retrieval.rows_between` decide cuándo usarlo.
 
 ### Preguntas para comprobar
