@@ -18,7 +18,7 @@ Julio César Rodríguez Figueroa — A01029680
 | **Visor** | Potree en el navegador: un escaneo por piso, marcadores por salón y chat con bienvenida. Una pantalla inicial elige entre la consulta libre y el modo bucle, que reproduce lo medido con un reloj; el panel se ensancha arrastrando su borde | listo; faltan los marcadores de los salones y corregir la altura entre pisos |
 | **Servidor de escaneos** | Sirve las nubes convertidas, aparte de la API | listo |
 | **Detector de anomalías** | Regla 3σ sobre la última lectura; el chat la usa en las preguntas de anomalía | listo; no detecta sensores atascados (medido) |
-| **Generador** | Modelos de caja gris por variable: estima los salones sin sensor y simula el semestre; el chat responde con él por cualquier fecha | listo para salones; validado dejando uno fuera |
+| **Generador** | Modelos de caja gris por variable: estima los salones sin sensor y simula el semestre; el chat responde con él por cualquier fecha | listo para salones; validado dejando uno fuera. Faltan el piso 4 y los demás tipos de espacio: esperan una exportación nueva de los sensores ([ideas](src/generator/README.md#para-cubrir-más-espacios-ideas-sin-decidir)) |
 
 El GRU es de dos capas [128, 64], con un ID de espacio como rasgo para que un
 solo modelo sirva a todo el edificio. Su celda recurrente está escrita a mano
@@ -493,8 +493,9 @@ En el modo bucle el visor manda además la hora del reloj, que pasa a ser
 "ahora": `{"question": "...", "at": "2026-10-08T12:00:00"}`.
 
 Los salones con sensor son 3206, 3208, 3305 y 3308; los demás salones de
-clase de los pisos 0 a 3 responden con la estimación del generador, si se
-generó el semestre (consola 2 de [Arrancar el sistema](#arrancar-el-sistema)). Para
+clase de los pisos 0 a 3 responden con la estimación del generador (los del
+piso 1 que no vienen en el horario, como un salón vacío), si se generó el
+semestre (consola 2 de [Arrancar el sistema](#arrancar-el-sistema)). Para
 comprobar desde la terminal que la API está arriba:
 `Invoke-RestMethod http://localhost:8000/health` en PowerShell,
 `curl http://localhost:8000/health` en Git Bash.
@@ -531,6 +532,14 @@ Diferencias con el contrato de datos que hay que tener presentes:
 | `co2` | eCO₂ **estimado** por un sensor MOX, no CO₂ medido: sube con productos de limpieza y no baja a ~420 ppm de noche |
 | `light` | porcentaje (0–100), no lux |
 | `motion` | fracción del intervalo de 5 min con detección, entre 0 y 1 |
+
+La exportación de hoy va del 1 al 11 de octubre y casi no trae nada de tres
+sensores: el 1 no aparece, el 2 tiene dos lecturas y el 8 aparece 18 minutos.
+Los dos primeros están en la oficina de mentores del piso 4; el 8 está "sin
+lugar" en `sensors.csv`, y falta confirmar si es el de la oficina de la
+directora de programa de IDS que menciona el documento. Con una exportación
+nueva el generador podría calibrar las oficinas (ver
+[src/generator/README.md](src/generator/README.md#para-cubrir-más-espacios-ideas-sin-decidir)).
 
 ---
 
