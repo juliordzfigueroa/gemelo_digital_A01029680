@@ -21,8 +21,9 @@ Author:
     Julio César Rodríguez Figueroa (A01029680)
 
 Last modified:
-    2026-11-26 - Answers for any moment, from the sensors or the generator;
-    floors moved to api/floors.py.
+    2026-11-28 - The GRU forecasts only from the hour that ends at the
+    moment asked, so a replay clock days after a reading does not pass that
+    reading off as the present.
 
 Reference:
     Sections 4.3.1 to 4.3.4 of the research document.
@@ -297,10 +298,10 @@ def _anomaly_check_plan(variables: list[str] | None) -> tuple[str | None, list[s
 def forecast_data(intent: classifier.Intent, space_id: int, at: pd.Timestamp) -> dict:
     """Forecast one space: with the GRU when it can, otherwise with the generator.
 
-    The GRU only knows the rooms it was trained on, and needs an hour of
-    consecutive readings. A room without a sensor, or a sensor without that
-    hour, gets the generator's rows for the hours ahead, which come from the
-    schedule and the weather of those hours.
+    The GRU only knows the rooms it was trained on, and needs the hour of
+    consecutive readings that ends at the moment. A room without a sensor, or
+    a sensor without that hour, gets the generator's rows for the hours
+    ahead, which come from the schedule and the weather of those hours.
 
     Args:
         intent: The classified question, which carries the horizon.
@@ -319,7 +320,9 @@ def forecast_data(intent: classifier.Intent, space_id: int, at: pd.Timestamp) ->
         measured = space_rows(space_id)
         measured = measured[measured[cfg.TIME_COLUMN] <= at]
         window = pred.last_contiguous_window(measured, metadata["input_steps"])
-        if window is not None:
+        # The freshest hour must end at the moment: with the clock of the
+        # replay on the 3rd of October, the last hour before it is the 2nd.
+        if window is not None and window[cfg.TIME_COLUMN].iloc[-1] >= at - STALE:
             return _gru_forecast(intent, space_id, window)
         reason = (
             f"No hay {metadata['input_steps']} lecturas consecutivas recientes, "
