@@ -4,6 +4,10 @@
 // clouds come from the scan server, whose address /spaces reports. Each floor
 // is its own cloud, so floors can be shown or hidden one at a time.
 //
+// The first screen picks the mode. "Consulta libre" is the chat alone: now is
+// the latest reading. "Bucle" adds the clock of replay.js, imported only then,
+// which replays what was measured; every question goes with its time as now.
+//
 // The "Medir salones" panel turns Potree measurements into the marker and
 // dimensions of each space and downloads an updated spaces.json, so nobody has
 // to type coordinates by hand.
@@ -36,6 +40,8 @@ const ORIGIN_LABELS = {
 	generado: "simulados y estimados",
 };
 
+const MODE_NAMES = { replay: "bucle", free: "consulta libre" };
+
 // The API names question types in English (code identifiers); the person
 // reading the chat sees them in Spanish.
 const INTENT_LABELS = {
@@ -52,6 +58,8 @@ const state = {
 	selected: null,
 	survey: loadSurvey(), // space_id -> {marker, dimensions}, kept until downloaded
 	panelWidth: PANEL_DEFAULT, // px, set by setPanelWidth()
+	mode: null,           // "replay" or "free", picked on the first screen
+	clock: null,          // the ReplayClock, once the loop mode was picked
 };
 
 const $id = (id) => document.getElementById(id);
@@ -68,10 +76,10 @@ viewer.loadGUI(() => {
 });
 
 setupResizer();
+setupStart();
 main();
 
 async function main() {
-	showWelcome();
 	let registry;
 	try {
 		registry = await (await fetch("/spaces")).json();
@@ -89,6 +97,41 @@ async function main() {
 	await loadFloors(registry.scans_url, registry.floors);
 	drawMarkers();
 	if (SURVEY_MODE) updateSurveyCount();
+}
+
+// --------------------------------------------------------------------------
+// Modes: the first screen
+// --------------------------------------------------------------------------
+// The floors keep loading behind the first screen, and changing the mode
+// later does not load them again: only the clock comes and goes.
+function setupStart() {
+	for (const button of document.querySelectorAll("#start [data-mode]")) {
+		button.addEventListener("click", () => chooseMode(button.dataset.mode));
+	}
+	$id("change-mode").addEventListener("click", () => {
+		state.clock?.close();
+		$id("start").hidden = false;
+	});
+	// Whoever maps the building with ?medir needs no clock.
+	if (SURVEY_MODE) chooseMode("free");
+}
+
+async function chooseMode(mode) {
+	state.mode = mode;
+	$id("start").hidden = true;
+	$id("mode-line").hidden = false;
+	$id("mode-name").textContent = MODE_NAMES[mode];
+	// A new conversation: "now" means something else in each mode.
+	$id("messages").replaceChildren();
+	if (mode === "replay") {
+		if (!state.clock) {
+			// Downloaded here, the first time the loop mode is picked.
+			const { ReplayClock } = await import("./replay.js");
+			state.clock = new ReplayClock((text) => addMessage("bot", text));
+		}
+		await state.clock.open();
+	}
+	showWelcome(mode);
 }
 
 // --------------------------------------------------------------------------
@@ -222,12 +265,15 @@ $id("ask").addEventListener("submit", async (event) => {
 	$id("question").value = "";
 	addMessage("user", text);
 	const pending = addMessage("bot", "Pensando…");
+	// In the loop mode the question is about the time on the clock. The
+	// clock keeps moving while Llama writes, so the time sent is the one shown.
+	const at = state.mode === "replay" ? state.clock?.now() : null;
 
 	try {
 		const r = await fetch("/chat", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ question: text }),
+			body: JSON.stringify(at ? { question: text, at } : { question: text }),
 		});
 		const answer = await r.json();
 		if (!r.ok) throw new Error(JSON.stringify(answer.detail ?? answer));
@@ -241,8 +287,9 @@ $id("ask").addEventListener("submit", async (event) => {
 		// room, unknown room).
 		if (about !== null && about !== undefined) {
 			const kind = INTENT_LABELS[answer.intent_type] ?? answer.intent_type;
+			const moment = answer.moment ?? (at ? at.replace("T", " ") : null);
 			appendSpan(pending, "meta", `${kind} • ${about}`
-				+ (answer.moment ? ` • ${answer.moment.slice(0, 16)}` : "")
+				+ (moment ? ` • ${moment.slice(0, 16)}` : "")
 				+ (ORIGIN_LABELS[answer.origin] ? ` • ${ORIGIN_LABELS[answer.origin]}` : "")
 				+ (answer.forecast_method ? ` • ${answer.forecast_method}, ${answer.horizon_min} min` : ""));
 		}
@@ -263,11 +310,11 @@ $id("question").addEventListener("keydown", (event) => {
 });
 
 // The first message of the chat: what the assistant answers and what the
-// labels under an answer mean. The API writes it, with the rooms and dates
-// of the data it has.
-async function showWelcome() {
+// labels under an answer mean; in the loop mode, also what the clock does.
+// The API writes it, with the rooms and dates of the data it has.
+async function showWelcome(mode) {
 	try {
-		const r = await fetch("/welcome");
+		const r = await fetch(mode === "replay" ? "/welcome?mode=replay" : "/welcome");
 		if (!r.ok) return;
 		addMessage("bot", (await r.json()).response);
 		// Read from its first line, not scrolled to its end like an answer.
