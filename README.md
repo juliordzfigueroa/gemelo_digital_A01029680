@@ -15,7 +15,7 @@ Julio César Rodríguez Figueroa — A01029680
 | **SARIMAX** | Baseline estadístico contra el que se compara el GRU | listo |
 | **LLM** | Llama 3.1 8B vía Ollama: redacta las respuestas con los datos que le da el código, y explica qué quiere decir "medido", "simulado" y "estimado" | listo; con fallas de redacción conocidas. En las explicaciones, el código revisa lo que escribe |
 | **API** | FastAPI: recibe la pregunta, busca los datos (sensores, GRU o generador), le pide la frase al LLM | lista, con datos reales limpios y el semestre generado |
-| **Visor** | Potree en el navegador: un escaneo por piso, marcadores por salón y chat con bienvenida; el panel se ensancha arrastrando su borde | listo; faltan los marcadores de los salones y corregir la altura entre pisos |
+| **Visor** | Potree en el navegador: un escaneo por piso, marcadores por salón y chat con bienvenida. Una pantalla inicial elige entre la consulta libre y el modo bucle, que reproduce lo medido con un reloj; el panel se ensancha arrastrando su borde | listo; faltan los marcadores de los salones y corregir la altura entre pisos |
 | **Servidor de escaneos** | Sirve las nubes convertidas, aparte de la API | listo |
 | **Detector de anomalías** | Regla 3σ sobre la última lectura; el chat la usa en las preguntas de anomalía | listo; no detecta sensores atascados (medido) |
 | **Generador** | Modelos de caja gris por variable: estima los salones sin sensor y simula el semestre; el chat responde con él por cualquier fecha | listo para salones; validado dejando uno fuera |
@@ -338,9 +338,11 @@ Para correr Ollama **en** esa consola en lugar de como servicio: cierra el
 `ollama serve`. Lo que Llama recibe exactamente (el prompt) no sale en este
 registro; para verlo está `POST /context` en [localhost:8000/docs](http://localhost:8000/docs).
 
-**Navegador:** [localhost:8000](http://localhost:8000). El chat empieza con
-una bienvenida: qué se le puede preguntar y qué quieren decir las etiquetas de
-las respuestas. Pregunta nombrando el salón, por ejemplo "¿cómo está el CO₂
+**Navegador:** [localhost:8000](http://localhost:8000). Primero eliges el
+modo: **Consulta libre**, el chat solo, donde "ahora" es la última lectura de
+los sensores, o **Bucle**, que se explica abajo. Los pisos cargan detrás de esa
+pantalla. El chat empieza con una bienvenida: qué se le puede preguntar y qué
+quieren decir las etiquetas de las respuestas. Pregunta nombrando el salón, por ejemplo "¿cómo está el CO₂
 del 3308?" (lectura actual) o "¿cómo va a estar el CO₂ del 3308 en 30
 minutos?" (pronóstico del GRU). Si no nombras salón ni piso, te pregunta cuál.
 También por piso: "¿cómo está el piso 3?" responde con un resumen del piso y
@@ -357,6 +359,25 @@ estimados** (**simulados y estimados** si ningún sensor midió ese momento).
 Lo simulado y lo estimado los calcula el generador, no el GRU. Si una
 etiqueta no queda clara, pregúntale: "¿qué significa estimado?", "¿por qué el
 3201 sale estimado?".
+
+**Modo bucle.** Reproduce lo que midieron los sensores, como un video del
+pasado. Arriba del chat aparece un reloj que avanza cinco minutos por cada
+segundo desde la fecha que elijas en "Empezar en", hasta que lo pauses. Por
+omisión empieza donde arranca el tramo más largo sin huecos (con los datos de
+hoy, el lunes 5 de octubre a las 15:35). Al llegar al final de lo medido
+regresa a esa fecha y sigue corriendo; "Reiniciar" lo regresa a mano. La tabla
+muestra los salones del piso que elijas a la hora del reloj, cada uno con su
+etiqueta; donde los sensores no midieron (del 2 al 5 de octubre), los salones
+con sensor salen simulados. En el chat, "ahora", "hoy", "ayer" y "el martes"
+cuentan desde la hora del reloj, y bajo cada respuesta aparece la hora a la
+que se preguntó. Si lo pausas en un momento medido, pregúntale al GRU cómo va
+a estar un salón con sensor en las próximas dos horas, y luego avanza para
+compararlo con lo que midió el sensor. "Cambiar", junto al nombre del modo,
+regresa a la pantalla inicial sin volver a cargar los pisos.
+
+El bucle no es una simulación: repetir lo medido es el ciclo fijo que la
+problemática 3 del documento descarta para periodos largos. Para periodos
+largos y salones sin sensor está el generador.
 
 El panel de la derecha se ensancha o se angosta arrastrando su borde
 izquierdo; doble clic lo regresa al ancho original, y el navegador recuerda el
@@ -468,6 +489,9 @@ Con un cuerpo como:
 {"question": "¿Cómo va a estar el CO2 del 3308 en una hora?"}
 ```
 
+En el modo bucle el visor manda además la hora del reloj, que pasa a ser
+"ahora": `{"question": "...", "at": "2026-10-08T12:00:00"}`.
+
 Los salones con sensor son 3206, 3208, 3305 y 3308; los demás salones de
 clase de los pisos 0 a 3 responden con la estimación del generador, si se
 generó el semestre (consola 2 de [Arrancar el sistema](#arrancar-el-sistema)). Para
@@ -488,8 +512,10 @@ python -m scans.server
 
 Con la API corriendo, abre [localhost:8000](http://localhost:8000). La línea
 bajo el título dice cuántos pisos cargó; los que no están convertidos aparecen
-como "sin convertir". El chat abre con la bienvenida de `/welcome`. Pregunta
-en el panel nombrando un salón o un piso: la pregunta va a `/chat`. Detalle en
+como "sin convertir". Primero aparece la pantalla de los modos; el chat abre
+con la bienvenida de `/welcome` (`/welcome?mode=replay` en el modo bucle).
+Pregunta en el panel nombrando un salón o un piso: la pregunta va a `/chat`. En
+el modo bucle, el reloj pide `/replay/state` una vez por segundo. Detalle en
 [Arrancar el sistema](#arrancar-el-sistema).
 
 ---
@@ -517,9 +543,11 @@ uvicorn api.api:app --port 8000
 | Endpoint | Para qué |
 |---|---|
 | `GET /health` | Estado del GRU, de los datos y de Ollama |
-| `POST /chat` | Pregunta en lenguaje natural, respuesta redactada por Llama |
+| `POST /chat` | Pregunta en lenguaje natural, respuesta redactada por Llama. Con `at`, la hora del reloj del modo bucle es "ahora" |
 | `POST /context` | Lo mismo **sin** llamar a Llama: devuelve el prompt |
-| `GET /welcome` | El primer mensaje del chat: qué se le puede preguntar y qué quieren decir las etiquetas, con los salones con sensor y el error típico tomados de los datos |
+| `GET /welcome` | El primer mensaje del chat: qué se le puede preguntar y qué quieren decir las etiquetas, con los salones con sensor y el error típico tomados de los datos. Con `?mode=replay`, la del modo bucle |
+| `GET /replay/range` | Lo que recorre el reloj del modo bucle: primer y último momento medido, dónde empieza por omisión y el hueco más largo |
+| `GET /replay/state?at=` | Cada espacio a esa hora: sus valores y si son medidos, simulados o estimados; el reloj la pide en cada paso |
 | `GET /spaces` | Pisos, salones con marcador y dimensiones, y la última lectura de cada uno; lo usa el visor |
 | `GET /spaces/registry` | `config/spaces.json` tal cual, para la descarga del visor |
 | `GET /viewer/` | La página del visor (`/` redirige aquí) |
@@ -535,6 +563,7 @@ Qué está conectado y qué no:
 | Detector de anomalías | regla 3σ con la media y sigma del entrenamiento; distingue "no encontró nada" de "no se pudo revisar" |
 | Generador | el semestre generado (`data/processed/generated.parquet`): responde por fechas que los sensores no midieron y por salones sin sensor, siempre marcado como simulado o estimado |
 | Preguntas sobre las etiquetas | Llama redacta a partir de hechos del código; el código revisa números, juicios y respuestas de sí o no, y si algo falla usa el texto fijo |
+| Modo bucle | el reloj vive en el navegador (`web/replay.js`) y la API no guarda estado: cada pregunta lleva su hora, así que dos personas pueden usar modos distintos a la vez. El GRU solo pronostica desde la hora de lecturas que termina en el reloj |
 
 Diseño de esta capa en [src/llm/README.md](src/llm/README.md).
 
@@ -742,6 +771,8 @@ python -m generator.generate                           # el semestre completo, d
 | Un salón sin sensor dice "todavía no tiene sensor" | Falta generar el semestre: los tres comandos del generador en la consola 2 de [Arrancar el sistema](#arrancar-el-sistema). Si ya está, es un tipo de espacio que nunca se midió (salas de juntas, laboratorios) |
 | "¿Qué significa estimado?" responde con un texto largo y formal | Es el texto fijo: Ollama no respondió, o el código rechazó lo que redactó Llama (un número que no estaba en los hechos, un juicio). `POST /context` muestra los hechos y el prompt |
 | El chat no muestra la bienvenida, o la muestra vieja | Recarga sin caché (`Ctrl+F5`) y revisa que la API se haya reiniciado después de actualizar |
+| No aparece la pantalla de los modos, o el reloj se queda en "—" | Lo mismo: `Ctrl+F5` y reiniciar la API. "Sin datos medidos" en el reloj quiere decir que la API arrancó sin `aulas3.parquet` |
+| En el modo bucle, el GRU no pronostica un salón con sensor | Necesita una hora seguida de lecturas que termine a la hora del reloj. Al 3305 le faltan lecturas seguido: solo la tiene en 4 de cada 10 momentos; el 3206 y el 3308, casi siempre |
 
 ---
 
@@ -773,9 +804,9 @@ src/sarimax/      baseline estadístico
 src/anomaly/      detector de anomalías 3σ y su evaluación
 src/generator/    generador de datos ambientales: una ecuación por archivo
 src/llm/          clasificador y vocabulario, prompts, frases fijas, glosario de etiquetas, cliente de Ollama
-src/api/          orquestador FastAPI y recuperación de datos (sensores o generador); también sirve el visor
+src/api/          orquestador FastAPI, recuperación de datos (sensores o generador) y el estado del edificio para el modo bucle; también sirve el visor
 src/scans/        alineación y conversión de escaneos, servidor de nubes
-web/              página del visor Potree (la librería, en web/potree/, no se versiona)
+web/              página del visor Potree y el reloj del modo bucle (la librería, en web/potree/, no se versiona)
 src/compare_models.py   GRU contra SARIMAX
 docs/             estándares y hallazgos de ROBOD
 data/, models/    datos y pesos (no versionados)

@@ -20,9 +20,12 @@ Desde el chat del visor o `POST /chat`. Hay tres familias de respuesta:
   salones sin sensor. No llevan datos que redactar, así que las contesta el
   código con frases fijas de `replies.py`, sin llamar a Llama.
 
-Al abrir el visor, el chat empieza con una bienvenida (`GET /welcome`): qué
-se le puede preguntar y qué quieren decir "medido", "simulado" y "estimado",
-con los salones que tienen sensor y el error típico tomados de los datos.
+Al elegir un modo en el visor, el chat empieza con una bienvenida (`GET
+/welcome`): qué se le puede preguntar y qué quieren decir "medido",
+"simulado" y "estimado", con los salones que tienen sensor y el error típico
+tomados de los datos. La del modo bucle (`/welcome?mode=replay`) explica
+además el reloj: que "ahora" es su hora y cómo probar el GRU contra lo que
+se midió después.
 
 ```
 pregunta ─► clasificador ─┬─ ¿pregunta por una etiqueta? ────── sí ─► la explicación (Llama, revisada)
@@ -135,8 +138,16 @@ de diciembre) de varias formas, que se pueden combinar:
 **Qué martes es "el martes":** lo decide el tiempo del verbo. En pasado o en
 presente ("¿cómo estuvo el martes?") es el martes más reciente, hoy incluido; en
 futuro ("¿cómo estará el martes?"), el siguiente. "Pasado" y "próximo" mandan
-sobre el verbo. Todo se cuenta desde el "ahora" (la última lectura medida), y
-la respuesta muestra la fecha que usó, así que una confusión se ve.
+sobre el verbo. Todo se cuenta desde el "ahora", y la respuesta muestra la
+fecha que usó, así que una confusión se ve.
+
+**Qué es "ahora":** en la consulta libre, la última lectura medida. En el modo
+bucle del visor, la hora de su reloj: el visor la manda con cada pregunta
+(`at` en `/chat`) y `api._now()` la usa en lugar de la última lectura. Así,
+con el reloj en el jueves 8 de octubre a las 12:00, "ayer" es el 7, "el martes"
+es el 6 y "las últimas 24 horas" terminan a las 12:00 del 8. El pronóstico
+del GRU sale de la hora de lecturas que termina en el reloj; si al sensor le
+faltan lecturas en esa hora, no hay pronóstico del GRU.
 
 Sin hora se toma el mediodía, salvo hoy, que es ahora; en una pregunta de
 historial, el día completo. Una pregunta de pronóstico con fecha se responde
@@ -160,7 +171,8 @@ que escribe `python -m generator.generate`.
 **Lo que todavía no puede:** recordar la pregunta anterior ("¿y en una
 hora?"), comparar dos salones, rangos de días ("toda la semana"), más de una
 variable en el histórico, detectar sensores atascados, y datos en
-vivo: "ahora" es la última lectura del archivo limpio. Hay datos de 3206,
+vivo: "ahora" es la última lectura del archivo limpio, o la hora del reloj
+del modo bucle. Hay datos de 3206,
 3208, 3304 (sin CO₂ casi siempre), 3305, 3308 y la oficina de mentores del piso 4
 (solo 2 lecturas, del 2 de octubre).
 
