@@ -1,9 +1,92 @@
 # Gemelo Digital Aulas 3
+### Prototipo técnico del gemelo digital del edificio Aulas 3
 
-Prototipo técnico del gemelo digital del edificio Aulas 3, Tec de Monterrey
-Campus Santa Fe.
+**Institución:** Tecnológico de Monterrey, Campus Santa Fe
 
-Julio César Rodríguez Figueroa — A01029680
+**Bloque:** Investigación Gemelo Digital
+
+| Integrante | Matrícula |
+|---|---|
+| **Julio César Rodríguez Figueroa** | A01029680 |
+
+**Profesora:**
+- María de la O Laura del Carmen Cuevas Cancino Esteva
+
+---
+
+## Descripción del proyecto
+
+Un gemelo digital es una réplica virtual de un edificio que se mantiene al
+día con lo que miden sus sensores. Este proyecto es el prototipo del gemelo de
+**Aulas 3**: el edificio se escaneó piso por piso con un escáner láser Leica
+BLK360, y su nube de puntos se ve en el navegador con Potree. Los sensores de
+los salones miden CO₂, temperatura, humedad, luz y movimiento cada pocos
+segundos, y un chat responde en español preguntas sobre cualquier espacio del
+edificio.
+
+### Objetivo principal
+
+Que cualquier persona, sin conocimientos técnicos, pueda consultar desde el
+navegador cómo está cada espacio de Aulas 3, cómo va a estar en las próximas
+dos horas y qué tan confiable es la respuesta, incluso en los espacios que no
+tienen sensor.
+
+---
+
+## Contexto
+
+El gemelo resuelve tres problemas a la vez:
+
+- **Pronosticar.** Las lecturas de los sensores son series de tiempo: cinco
+  variables por espacio cada 5 minutos. Hay que predecir los valores que
+  siguen y detectar los que se salen de lo normal.
+- **Explicar en lenguaje natural.** Quien pregunta "¿cómo está el CO₂ del
+  3308?" espera una respuesta clara. Un modelo de lenguaje redacta bien, pero
+  puede inventar cifras, y una cifra inventada es peor que no responder: el
+  usuario no tiene cómo notarlo.
+- **Cubrir los espacios sin sensor.** El edificio tiene 59 espacios y solo 7
+  tienen sensor. En la primera exportación de lecturas (del 1 al 11 de octubre
+  de 2026), solo 4 salones dieron datos útiles.
+
+La solución tiene tres partes: un **GRU** que pronostica hasta dos horas
+adelante, comparado contra **SARIMAX**; **Llama 3.1 8B**, que solo redacta con
+los datos que le entrega el código (RAG), y un **generador basado en física**
+que estima los espacios sin sensor y las fechas que los sensores no midieron.
+Llama corre en la misma computadora, así que ninguna lectura sale del Tec.
+
+> **Fuentes:**
+> 1. Sabiri, Y., Houmaidi, W., Bougrine, A., & El Mansour Billah, S. (2025). *Optimizing indoor environmental quality in smart buildings using deep learning*. https://doi.org/10.48550/arXiv.2509.26187
+> 2. Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., Küttler, H., Lewis, M., Yih, W., Rocktäschel, T., Riedel, S., & Kiela, D. (2020). *Retrieval-augmented generation for knowledge-intensive NLP tasks*. Advances in Neural Information Processing Systems, 33.
+> 3. Ji, Z., Lee, N., Frieske, R., Yu, T., Su, D., Xu, Y., Ishii, E., Bang, Y. J., Madotto, A., & Fung, P. (2023). *Survey of hallucination in natural language generation*. ACM Computing Surveys, 55(12), 1–38. https://doi.org/10.1145/3571730
+> 4. Bacher, P., & Madsen, H. (2011). *Identifying suitable models for the heat dynamics of buildings*. Energy and Buildings, 43(7), 1511–1522. https://doi.org/10.1016/j.enbuild.2011.02.005
+
+---
+
+## Tecnologías utilizadas
+
+| Herramienta | Uso principal |
+|---|---|
+| **Python 3.12** | Todo el sistema: limpieza de datos, modelos, generador y API |
+| **PyTorch** (CUDA 12.8) | El GRU, con su celda escrita a mano |
+| **statsmodels** | SARIMAX, la línea base contra la que se compara el GRU |
+| **pandas, NumPy y SciPy** | Manejo de los datos y ajuste de las ecuaciones del generador |
+| **FastAPI y Uvicorn** | La API: recibe las preguntas, busca los datos y sirve el visor |
+| **Ollama con Llama 3.1 8B** | Redacta las respuestas del chat, local en la GPU |
+| **Potree 1.8.2 y PotreeConverter 2.1.5** | El visor de nubes de puntos en el navegador y la conversión de los escaneos |
+| **Starlette** | El servidor de escaneos, aparte de la API |
+| **HTML, CSS y JavaScript** | La página del visor, el chat y el reloj del modo bucle |
+| **Open-Meteo** | El clima exterior del campus, hora por hora |
+| **Leica BLK360 y Cyclone REGISTER 360** | El escaneo del edificio y el registro de las nubes |
+| **Circuitos Arduino (ESP32)** | Los sensores de CO₂, temperatura, humedad, luz y movimiento |
+| **Git / GitHub** | Control de versiones |
+
+---
+
+## Ejecución del programa
+
+- **En esta computadora** (la de desarrollo, con todo instalado): [docs/guia_esta_compu.md](docs/guia_esta_compu.md).
+- **En otra computadora:** [Instalación](#instalación) y luego [Arrancar el sistema](#arrancar-el-sistema), más abajo.
+- **Todos los comandos**, en PowerShell y Git Bash: [docs/comandos.md](docs/comandos.md).
 
 ---
 
@@ -86,7 +169,8 @@ para ambas.
 | Consultar la API | `Invoke-RestMethod http://localhost:8000/health` | `curl http://localhost:8000/health` |
 
 Las rutas de los comandos de este README van con `/`, que funcionan igual en
-las dos.
+las dos. Todos los comandos, con las dos versiones donde cambian, están en
+[docs/comandos.md](docs/comandos.md).
 
 ### 1. Base: Python, repositorio y entorno
 
@@ -738,6 +822,9 @@ Vale para las consolas que se abran después, no para la actual.
 
 ## Otros comandos
 
+La lista completa, en PowerShell y Git Bash, está en
+[docs/comandos.md](docs/comandos.md).
+
 ```powershell
 python -m llm.classifier                               # cómo se rutean las preguntas
 python -m llm.context                                  # los prompts por tipo
@@ -817,7 +904,7 @@ src/api/          orquestador FastAPI, recuperación de datos (sensores o genera
 src/scans/        alineación y conversión de escaneos, servidor de nubes
 web/              página del visor Potree y el reloj del modo bucle (la librería, en web/potree/, no se versiona)
 src/compare_models.py   GRU contra SARIMAX
-docs/             estándares y hallazgos de ROBOD
+docs/             guías, comandos, mapa del código, estándares de código y de commits, y hallazgos de ROBOD
 data/, models/    datos y pesos (no versionados)
 requirements.txt  dependencias, menos torch
 check_gpu.py      diagnóstico de CUDA
@@ -832,6 +919,8 @@ check_gpu.py      diagnóstico de CUDA
 | [src/sarimax/README.md](src/sarimax/README.md) | El baseline, y por qué no `s=288` |
 | [src/anomaly/README.md](src/anomaly/README.md) | El detector 3σ: qué detecta y qué no, medido con anomalías inyectadas |
 | [src/generator/README.md](src/generator/README.md) | El generador: cómo se calibra cada ecuación y qué tanto acierta en un salón sin sensor |
+| [docs/guia_esta_compu.md](docs/guia_esta_compu.md) | Cómo correr el gemelo en la computadora de desarrollo, donde ya está todo instalado |
+| [docs/comandos.md](docs/comandos.md) | Todos los comandos, en PowerShell y Git Bash |
 | [docs/mapa_codigo.md](docs/mapa_codigo.md) | Guía para leer el código por partes: ideas, orden de lectura y preguntas para comprobar |
 | [docs/estandar_codigo.md](docs/estandar_codigo.md) | Convención de documentación del código |
 | [docs/estandar_commits.md](docs/estandar_commits.md) | Convención de mensajes de commit |
