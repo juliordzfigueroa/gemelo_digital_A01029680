@@ -84,8 +84,7 @@ Llama corre en la misma computadora, así que ninguna lectura sale del Tec.
 
 ## Ejecución del programa
 
-- **En esta computadora** (la de desarrollo, con todo instalado): [docs/guia_esta_compu.md](docs/guia_esta_compu.md).
-- **En otra computadora:** [Instalación](#instalación) y luego [Arrancar el sistema](#arrancar-el-sistema), más abajo.
+- **Instalarlo y arrancarlo:** [Instalación](#instalación) y luego [Arrancar el sistema](#arrancar-el-sistema), más abajo.
 - **Todos los comandos**, en PowerShell y Git Bash: [docs/comandos.md](docs/comandos.md).
 
 ---
@@ -904,7 +903,7 @@ src/api/          orquestador FastAPI, recuperación de datos (sensores o genera
 src/scans/        alineación y conversión de escaneos, servidor de nubes
 web/              página del visor Potree y el reloj del modo bucle (la librería, en web/potree/, no se versiona)
 src/compare_models.py   GRU contra SARIMAX
-docs/             guías, comandos, mapa del código, estándares de código y de commits, y hallazgos de ROBOD
+docs/             comandos, mapa del código, estándares de código y de commits, y hallazgos de ROBOD
 data/, models/    datos y pesos (no versionados)
 requirements.txt  dependencias, menos torch
 check_gpu.py      diagnóstico de CUDA
@@ -919,7 +918,6 @@ check_gpu.py      diagnóstico de CUDA
 | [src/sarimax/README.md](src/sarimax/README.md) | El baseline, y por qué no `s=288` |
 | [src/anomaly/README.md](src/anomaly/README.md) | El detector 3σ: qué detecta y qué no, medido con anomalías inyectadas |
 | [src/generator/README.md](src/generator/README.md) | El generador: cómo se calibra cada ecuación y qué tanto acierta en un salón sin sensor |
-| [docs/guia_esta_compu.md](docs/guia_esta_compu.md) | Cómo correr el gemelo en la computadora de desarrollo, donde ya está todo instalado |
 | [docs/comandos.md](docs/comandos.md) | Todos los comandos, en PowerShell y Git Bash |
 | [docs/mapa_codigo.md](docs/mapa_codigo.md) | Guía para leer el código por partes: ideas, orden de lectura y preguntas para comprobar |
 | [docs/estandar_codigo.md](docs/estandar_codigo.md) | Convención de documentación del código |
