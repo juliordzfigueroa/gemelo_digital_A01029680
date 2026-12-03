@@ -4,20 +4,19 @@ Todos los comandos del proyecto, en PowerShell y en Git Bash. Los de Python,
 `pip`, `ollama`, `uvicorn` y `git` son iguales en las dos terminales: van en
 un solo bloque. Cuando algo cambia, van las dos versiones.
 
-Las rutas son las de la computadora de desarrollo; en otra, usa la carpeta
-donde clonaste el repositorio. Los comandos de Python se corren desde `src/`
-con el entorno activado, salvo donde se indica.
+Todo parte de la raíz del repositorio, la carpeta `gemelo_digital_A01029680`,
+que es donde se abre la terminal de VS Code. Los comandos de Python se corren
+dentro de `src/` con el entorno activado: el primer bloque entra ahí.
 
 ---
 
 ## Entrar al proyecto
 
-Una vez por consola.
+Una vez por consola, desde la raíz del repositorio.
 
 PowerShell:
 
 ```powershell
-cd C:\Users\A01029680\Desktop\RepositorioJCRF\gemelo_digital_A01029680
 .\.venv\Scripts\Activate.ps1
 cd src
 ```
@@ -25,11 +24,12 @@ cd src
 Git Bash:
 
 ```bash
-cd /c/Users/A01029680/Desktop/RepositorioJCRF/gemelo_digital_A01029680
 source .venv/Scripts/activate
 export PYTHONUTF8=1      # acentos en los mensajes
 cd src
 ```
+
+Para regresar a la raíz: `cd ..`.
 
 ---
 
@@ -89,10 +89,8 @@ ollama ps                            # modelo cargado en la GPU ahora
 netstat -ano | findstr :8000         # qué programa usa el puerto 8000
 ```
 
-Desde la raíz del repositorio, no desde `src/`:
-
 ```
-python check_gpu.py                  # PyTorch ve la GPU
+python ../check_gpu.py               # PyTorch ve la GPU (el archivo está en la raíz)
 ```
 
 ---
@@ -156,14 +154,19 @@ Las rutas con `/` funcionan en las dos terminales. En Git Bash, una ruta con
 
 ## Instalar en otra computadora
 
-Una sola vez. Crear y activar el entorno:
+Una sola vez. Si todavía no tienes el repositorio, clónalo y entra a su
+carpeta (igual en las dos):
+
+```
+git clone https://github.com/juliordzfigueroa/gemelo_digital_A01029680.git
+cd gemelo_digital_A01029680
+```
+
+Desde la raíz, crear y activar el entorno.
 
 PowerShell:
 
 ```powershell
-cd D:\Proyectos
-git clone https://github.com/juliordzfigueroa/gemelo_digital_A01029680.git
-cd gemelo_digital_A01029680
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
@@ -174,15 +177,12 @@ Si contesta `running scripts is disabled on this system`, una sola vez:
 Git Bash:
 
 ```bash
-cd /d/Proyectos
-git clone https://github.com/juliordzfigueroa/gemelo_digital_A01029680.git
-cd gemelo_digital_A01029680
 py -3.12 -m venv .venv
 source .venv/Scripts/activate
 export PYTHONUTF8=1
 ```
 
-Lo demás es igual en las dos:
+Lo demás es igual en las dos, todavía desde la raíz:
 
 ```
 python -m pip install --upgrade pip
@@ -191,7 +191,7 @@ pip install -r requirements.txt
 ollama pull llama3.1:8b              # ~5 GB; Ollama se instala aparte desde ollama.com
 ```
 
-Después, [Preparar los datos y los modelos](#preparar-los-datos-y-los-modelos).
+Después, `cd src` y [Preparar los datos y los modelos](#preparar-los-datos-y-los-modelos).
 Los pasos completos, con lo que hay que copiar a mano, están en la
 [Instalación](../README.md#instalación) del README.
 
