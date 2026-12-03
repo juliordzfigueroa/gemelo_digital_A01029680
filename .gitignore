@@ -28,7 +28,7 @@ models/*
 # VS Code
 .vscode/
 
-# Secretos / credenciales (importante para las creds de la BD del Tec)
+# Credenciales / Ambiente
 .env
 *.env
 config.local.*
